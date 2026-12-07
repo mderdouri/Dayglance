@@ -7,6 +7,8 @@ test_project="$test_dir/project"
 mock_bin="$test_dir/bin"
 mkdir -p "$test_project" "$mock_bin"
 cp "$project_dir/launch-dayglance.sh" "$project_dir/server.py" "$project_dir/weather_station.py" "$test_project/"
+mkdir -p "$test_project/scripts"
+cp "$project_dir/scripts/recover_chromium_profile_lock.py" "$test_project/scripts/"
 test_log="$test_dir/browser-args.txt"
 
 cleanup() {
@@ -48,8 +50,16 @@ run_launcher
 printf 'CONFIG_AUTO_START_DISABLED_OK\n'
 
 printf '{"defaultLocation":null,"locations":[],"preferences":{},"startup":{"autoStart":true,"kiosk":false}}\n' > "$test_project/config.json"
+test_profile="$test_dir/data/dayglance/chromium-profile"
+mkdir -p "$test_profile"
+for singleton_name in SingletonCookie SingletonSocket SingletonLock; do
+  ln -s old-host-1234 "$test_profile/$singleton_name"
+done
 run_launcher
 grep -Fx -- '--start-maximized' "$test_log" >/dev/null
+for singleton_name in SingletonCookie SingletonSocket SingletonLock; do
+  [ ! -L "$test_profile/$singleton_name" ]
+done
 if grep -Fx -- '--kiosk' "$test_log" >/dev/null; then
   printf 'KIOSK_FLAG_PRESENT_IN_CONFIG_WINDOWED_MODE\n' >&2
   exit 1

@@ -31,6 +31,7 @@ state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dayglance"
 profile_dir="${XDG_DATA_HOME:-$HOME/.local/share}/dayglance/chromium-profile"
 mkdir -p "$state_dir"
 mkdir -p "$profile_dir"
+python3 "$dayglance_dir/scripts/recover_chromium_profile_lock.py" "$profile_dir"
 server_pid=
 cleanup() {
   if [ -n "$server_pid" ]; then
