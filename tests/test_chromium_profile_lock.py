@@ -101,6 +101,27 @@ class ChromiumProfileLockTests(unittest.TestCase):
         with patch.object(recovery, "_filesystem_type", side_effect=AssertionError("unexpected filesystem probe")):
             self.assertFalse(recovery.recover_stale_lock(self.profile, proc_root=self.proc, current_uid=os.geteuid()))
 
+    def test_missing_profile_is_safe_for_first_service_start(self):
+        with patch.object(recovery, "_filesystem_type", side_effect=AssertionError("unexpected filesystem probe")):
+            self.assertFalse(
+                recovery.recover_stale_lock(self.root / "not-created-yet", proc_root=self.proc, current_uid=os.geteuid())
+            )
+
+    def test_service_default_uses_xdg_data_home(self):
+        data_home = self.root / "xdg-data"
+        expected = data_home / "dayglance" / "chromium-profile"
+        with patch.dict(os.environ, {"HOME": str(self.root), "XDG_DATA_HOME": str(data_home)}):
+            self.assertEqual(recovery._default_profile_path(), expected)
+
+    def test_service_default_refuses_relative_xdg_data_home(self):
+        with patch.dict(os.environ, {"HOME": str(self.root), "XDG_DATA_HOME": "relative"}):
+            with self.assertRaisesRegex(recovery.RecoveryRefused, "XDG_DATA_HOME is not absolute"):
+                recovery._default_profile_path()
+
+    def test_service_prestart_succeeds_when_default_profile_is_not_created_yet(self):
+        with patch.dict(os.environ, {"HOME": str(self.root)}, clear=True):
+            self.assertEqual(recovery.main([]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

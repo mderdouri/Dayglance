@@ -34,6 +34,19 @@ def _profile_path(value: str | os.PathLike[str]) -> Path:
     return path
 
 
+def _default_profile_path() -> Path:
+    data_home = os.environ.get("XDG_DATA_HOME")
+    if data_home:
+        if not os.path.isabs(data_home):
+            raise RecoveryRefused("XDG_DATA_HOME is not absolute; singleton links were left untouched")
+    else:
+        home = os.environ.get("HOME")
+        if not home or not os.path.isabs(home):
+            raise RecoveryRefused("cannot determine the home directory; singleton links were left untouched")
+        data_home = os.path.join(home, ".local", "share")
+    return Path(data_home) / "dayglance" / "chromium-profile"
+
+
 def _filesystem_type(profile_dir: Path) -> str:
     findmnt = shutil.which("findmnt")
     if not findmnt:
@@ -219,7 +232,10 @@ def recover_stale_lock(
     current_uid: int | None = None,
 ) -> bool:
     """Remove stale Chromium singleton symlinks. Return True if links were removed."""
-    profile_dir = _profile_path(profile_value)
+    profile_candidate = Path(profile_value).expanduser()
+    if not os.path.lexists(profile_candidate):
+        return False
+    profile_dir = _profile_path(profile_candidate)
     lock_path = profile_dir / "SingletonLock"
     if not os.path.lexists(lock_path):
         return False
@@ -280,11 +296,12 @@ def recover_stale_lock(
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
-    if len(arguments) != 1:
-        print("Usage: recover_chromium_profile_lock.py PROFILE_DIR", file=sys.stderr)
+    if len(arguments) > 1:
+        print("Usage: recover_chromium_profile_lock.py [PROFILE_DIR]", file=sys.stderr)
         return 2
     try:
-        recover_stale_lock(arguments[0])
+        profile_dir = arguments[0] if arguments else _default_profile_path()
+        recover_stale_lock(profile_dir)
     except RecoveryRefused as exc:
         print(f"Dayglance: refusing stale Chromium lock recovery: {exc}.", file=sys.stderr)
         return 1

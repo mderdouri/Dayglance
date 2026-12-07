@@ -3,10 +3,10 @@ set -eu
 
 project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 test_dir=$(mktemp -d /tmp/dayglance-config-launch.XXXXXX)
-test_project="$test_dir/project"
+test_project="$test_dir/project with spaces"
 mock_bin="$test_dir/bin"
 mkdir -p "$test_project" "$mock_bin"
-cp "$project_dir/launch-dayglance.sh" "$project_dir/server.py" "$project_dir/weather_station.py" "$test_project/"
+cp "$project_dir/launch-dayglance.sh" "$project_dir/install-autostart.sh" "$project_dir/server.py" "$project_dir/weather_station.py" "$test_project/"
 mkdir -p "$test_project/scripts"
 cp "$project_dir/scripts/recover_chromium_profile_lock.py" "$test_project/scripts/"
 test_log="$test_dir/browser-args.txt"
@@ -27,6 +27,16 @@ printf '%s\n' "$@" > "$DAYGLANCE_TEST_ARGS"
 python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/api/device-settings", timeout=2)'
 MOCK
 chmod 700 "$mock_bin/chromium"
+
+cat > "$mock_bin/systemctl" <<'MOCK'
+#!/bin/sh
+case "$*" in
+  "--user cat dayglance-kiosk.service") [ "${DAYGLANCE_TEST_KIOSK_UNIT:-false}" = true ] ;;
+  "--user daemon-reload") printf 'reloaded\n' >> "$DAYGLANCE_TEST_SYSTEMCTL_LOG" ;;
+  *) printf 'UNEXPECTED_SYSTEMCTL_CALL: %s\n' "$*" >&2; exit 2 ;;
+esac
+MOCK
+chmod 700 "$mock_bin/systemctl"
 
 run_launcher() {
   rm -f "$test_log"
@@ -77,3 +87,64 @@ printf '{"autoStart":false,"kiosk":false}\n' > "$test_project/device-settings.js
 run_launcher
 [ ! -e "$test_log" ]
 printf 'DEVICE_OVERRIDE_AUTO_START_OFF_OK\n'
+
+test_home="$test_dir/install-home"
+test_config="$test_dir/install-config"
+systemctl_log="$test_dir/systemctl-calls.txt"
+env PATH="$mock_bin:$PATH" HOME="$test_home" XDG_CONFIG_HOME="$test_config" XDG_CURRENT_DESKTOP=labwc DAYGLANCE_TEST_KIOSK_UNIT=true DAYGLANCE_TEST_SYSTEMCTL_LOG="$systemctl_log" sh "$test_project/install-autostart.sh" >/dev/null
+recovery_drop_in="$test_config/systemd/user/dayglance-kiosk.service.d/10-dayglance-profile-recovery.conf"
+grep -F -- 'ExecStartPre=/usr/bin/python3' "$recovery_drop_in" >/dev/null
+grep -F -- "$test_project/scripts/recover_chromium_profile_lock.py" "$recovery_drop_in" >/dev/null
+if command -v systemd-analyze >/dev/null 2>&1; then
+  kiosk_unit="$test_config/systemd/user/dayglance-kiosk.service"
+  cat > "$kiosk_unit" <<'UNIT'
+[Unit]
+Description=Dayglance kiosk recovery test
+[Service]
+Type=simple
+ExecStart=/usr/bin/sleep infinity
+UNIT
+  systemd-analyze --user verify "$kiosk_unit"
+  printf 'SYSTEMD_KIOSK_RECOVERY_DROP_IN_SYNTAX_OK\n'
+fi
+env PATH="$mock_bin:$PATH" HOME="$test_home" XDG_CONFIG_HOME="$test_config" XDG_CURRENT_DESKTOP=labwc DAYGLANCE_TEST_KIOSK_UNIT=true DAYGLANCE_TEST_SYSTEMCTL_LOG="$systemctl_log" sh "$test_project/install-autostart.sh" >/dev/null
+[ "$(grep -c '^ExecStartPre=' "$recovery_drop_in")" -eq 1 ]
+[ "$(wc -l < "$systemctl_log")" -eq 2 ]
+printf 'KIOSK_SERVICE_RECOVERY_HOOK_INSTALLS_IDEMPOTENTLY_OK\n'
+
+custom_profile="$test_dir/custom chromium profile"
+custom_config="$test_dir/custom-config"
+env PATH="$mock_bin:$PATH" HOME="$test_home" XDG_CONFIG_HOME="$custom_config" XDG_CURRENT_DESKTOP=labwc DAYGLANCE_TEST_KIOSK_UNIT=true DAYGLANCE_TEST_SYSTEMCTL_LOG="$systemctl_log" sh "$test_project/install-autostart.sh" "$custom_profile" >/dev/null
+custom_drop_in="$custom_config/systemd/user/dayglance-kiosk.service.d/10-dayglance-profile-recovery.conf"
+grep -F -- "\"$custom_profile\"" "$custom_drop_in" >/dev/null
+if command -v systemd-analyze >/dev/null 2>&1; then
+  custom_unit="$custom_config/systemd/user/dayglance-kiosk.service"
+  cat > "$custom_unit" <<'UNIT'
+[Unit]
+Description=Dayglance custom-profile kiosk recovery test
+[Service]
+Type=simple
+ExecStart=/usr/bin/sleep infinity
+UNIT
+  systemd-analyze --user verify "$custom_unit"
+fi
+printf 'KIOSK_SERVICE_RECOVERY_HOOK_QUOTES_CUSTOM_PROFILE_OK\n'
+
+conflict_home="$test_dir/conflict-home"
+conflict_config="$test_dir/conflict-config"
+conflict_dir="$conflict_config/systemd/user/dayglance-kiosk.service.d"
+mkdir -p "$conflict_dir"
+conflict_drop_in="$conflict_dir/10-dayglance-profile-recovery.conf"
+printf 'Existing=keep\n' > "$conflict_drop_in"
+if env PATH="$mock_bin:$PATH" HOME="$conflict_home" XDG_CONFIG_HOME="$conflict_config" XDG_CURRENT_DESKTOP=labwc DAYGLANCE_TEST_KIOSK_UNIT=true DAYGLANCE_TEST_SYSTEMCTL_LOG="$systemctl_log" sh "$test_project/install-autostart.sh" >/dev/null 2>&1; then
+  printf 'KIOSK_RECOVERY_HOOK_OVERWROTE_EXISTING_DROP_IN\n' >&2
+  exit 1
+fi
+[ "$(cat "$conflict_drop_in")" = 'Existing=keep' ]
+printf 'KIOSK_SERVICE_RECOVERY_HOOK_PRESERVES_CONFLICTING_DROP_IN_OK\n'
+
+no_service_home="$test_dir/no-service-home"
+no_service_config="$test_dir/no-service-config"
+env PATH="$mock_bin:$PATH" HOME="$no_service_home" XDG_CONFIG_HOME="$no_service_config" XDG_CURRENT_DESKTOP=labwc DAYGLANCE_TEST_KIOSK_UNIT=false DAYGLANCE_TEST_SYSTEMCTL_LOG="$systemctl_log" sh "$test_project/install-autostart.sh" >/dev/null
+[ ! -e "$no_service_config/systemd/user/dayglance-kiosk.service.d/10-dayglance-profile-recovery.conf" ]
+printf 'NO_KIOSK_SERVICE_SKIPS_RECOVERY_DROP_IN_OK\n'

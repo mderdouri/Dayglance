@@ -3,6 +3,61 @@ set -eu
 
 dayglance_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 launcher="$dayglance_dir/launch-dayglance.sh"
+if [ "$#" -gt 1 ]; then
+  printf 'Usage: install-autostart.sh [CHROMIUM_PROFILE_DIR]\n' >&2
+  exit 2
+fi
+
+install_kiosk_recovery_hook() {
+  if ! command -v systemctl >/dev/null 2>&1 || ! systemctl --user cat dayglance-kiosk.service >/dev/null 2>&1; then
+    printf 'No existing Dayglance kiosk user service; the desktop launcher recovery hook will be used.\n'
+    return
+  fi
+
+  helper="$dayglance_dir/scripts/recover_chromium_profile_lock.py"
+  if [ "$#" -eq 1 ]; then
+    profile_dir=$1
+  else
+    data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+    profile_dir="$data_home/dayglance/chromium-profile"
+  fi
+  case "$profile_dir" in
+    /*) ;;
+    *) printf 'Chromium profile path must be absolute.\n' >&2; return 1 ;;
+  esac
+  quoted_helper=$(python3 -c 'import sys; value=sys.argv[1].replace("\\", "\\\\").replace("\"", "\\\"").replace("%", "%%"); print("\"" + value + "\"")' "$helper")
+  quoted_profile=$(python3 -c 'import sys; value=sys.argv[1].replace("\\", "\\\\").replace("\"", "\\\"").replace("%", "%%"); print("\"" + value + "\"")' "$profile_dir")
+  config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+  case "$config_home" in
+    /*) ;;
+    *) printf 'XDG_CONFIG_HOME must be absolute to install the kiosk recovery hook.\n' >&2; return 1 ;;
+  esac
+  unit_dir="$config_home/systemd/user/dayglance-kiosk.service.d"
+  drop_in="$unit_dir/10-dayglance-profile-recovery.conf"
+  mkdir -p "$unit_dir"
+  original_umask=$(umask)
+  umask 077
+  temporary=$(mktemp "$unit_dir/.10-dayglance-profile-recovery.conf.XXXXXX")
+  printf '[Service]\nExecStartPre=/usr/bin/python3 %s %s\n' "$quoted_helper" "$quoted_profile" > "$temporary"
+
+  if [ -e "$drop_in" ] || [ -L "$drop_in" ]; then
+    if [ -L "$drop_in" ] || [ ! -f "$drop_in" ] || ! cmp -s "$temporary" "$drop_in"; then
+      rm -f -- "$temporary"
+      printf 'Refusing to replace an existing kiosk-service recovery drop-in: %s\n' "$drop_in" >&2
+      return 1
+    fi
+    rm -f -- "$temporary"
+  else
+    mv -- "$temporary" "$drop_in"
+    chmod 600 "$drop_in"
+  fi
+  umask "$original_umask"
+  systemctl --user daemon-reload
+  printf 'Installed the stale-profile recovery hook for dayglance-kiosk.service.\n'
+}
+
+install_kiosk_recovery_hook "$@"
+
 if printf '%s' "${XDG_CURRENT_DESKTOP:-}" | grep -qi labwc; then
   autostart_file="$HOME/.config/labwc/autostart"
   mkdir -p "$(dirname -- "$autostart_file")"
