@@ -130,6 +130,16 @@ UNIT
 fi
 printf 'KIOSK_SERVICE_RECOVERY_HOOK_QUOTES_CUSTOM_PROFILE_OK\n'
 
+newline_config="$test_dir/newline-config"
+newline_profile="$test_dir/profile
+ExecStartPre=/bin/false"
+if env PATH="$mock_bin:$PATH" HOME="$test_home" XDG_CONFIG_HOME="$newline_config" XDG_CURRENT_DESKTOP=labwc DAYGLANCE_TEST_KIOSK_UNIT=true DAYGLANCE_TEST_SYSTEMCTL_LOG="$systemctl_log" sh "$test_project/install-autostart.sh" "$newline_profile" >/dev/null 2>&1; then
+  printf 'KIOSK_RECOVERY_HOOK_ACCEPTED_PROFILE_CONTROL_CHARACTER\n' >&2
+  exit 1
+fi
+[ ! -e "$newline_config/systemd/user/dayglance-kiosk.service.d/10-dayglance-profile-recovery.conf" ]
+printf 'KIOSK_SERVICE_RECOVERY_HOOK_REJECTS_CONTROL_CHARACTERS_OK\n'
+
 conflict_home="$test_dir/conflict-home"
 conflict_config="$test_dir/conflict-config"
 conflict_dir="$conflict_config/systemd/user/dayglance-kiosk.service.d"

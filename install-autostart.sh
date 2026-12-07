@@ -25,6 +25,10 @@ install_kiosk_recovery_hook() {
     /*) ;;
     *) printf 'Chromium profile path must be absolute.\n' >&2; return 1 ;;
   esac
+  if ! python3 -c 'import sys; sys.exit(1 if any(ord(character) < 32 or ord(character) == 127 for character in sys.argv[1]) else 0)' "$profile_dir"; then
+    printf 'Chromium profile path cannot contain control characters.\n' >&2
+    return 1
+  fi
   quoted_helper=$(python3 -c 'import sys; value=sys.argv[1].replace("\\", "\\\\").replace("\"", "\\\"").replace("%", "%%"); print("\"" + value + "\"")' "$helper")
   quoted_profile=$(python3 -c 'import sys; value=sys.argv[1].replace("\\", "\\\\").replace("\"", "\\\"").replace("%", "%%"); print("\"" + value + "\"")' "$profile_dir")
   config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
