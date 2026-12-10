@@ -47,6 +47,7 @@ The reference setup is a Raspberry Pi 3 Model B+ with Raspberry Pi OS 64-bit and
    sh install-autostart.sh
    ```
 
+   If a `dayglance-kiosk.service` user service already exists, the installer also adds an idempotent `ExecStartPre` hook that checks for stale Chromium profile symlinks before each service start. If the service uses a nondefault Chromium profile directory, pass it as the installer’s optional argument. If no such service exists, the regular desktop launcher runs the same check. If you add a kiosk service later, run the installer again to add the service hook.
 2. Open Dayglance at `http://localhost:8080`, tap the gear button, and turn on **Start Dayglance when the desktop logs in**. You can also choose whether the browser starts in kiosk mode.
 3. Log out and back in to apply the startup options. They are stored in the Pi-local `device-settings.json`; the settings screen saves them without restarting the forecast server. They apply when the Dayglance launcher next runs. The startup script does nothing while auto-start is turned off.
 
