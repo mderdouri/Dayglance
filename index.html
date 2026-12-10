@@ -22,7 +22,15 @@
   <body>
     <main class="app" id="app">
       <header class="topbar">
-        <div class="brand"><span class="brand-mark" aria-hidden="true">☼</span><span>Dayglance</span></div>
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 32 28" aria-hidden="true" focusable="false">
+            <path class="brand-mark-sun" d="M10 19a6 6 0 0 1 12 0" />
+            <path class="brand-mark-ray" d="M16 4v4M8 9l3 3M24 9l-3 3" />
+            <path class="brand-mark-horizon" d="M4 20h24M8 25h16" />
+          </svg>
+          <span>Dayglance</span>
+        </div>
+        <time class="app-clock" id="app-clock" aria-label="Current local time" datetime="">--:--</time>
         <div class="location-controls">
           <span class="updated" id="area-position"></span>
           <span class="updated" id="updated">Loading…</span>

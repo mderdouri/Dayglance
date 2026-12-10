@@ -2,6 +2,12 @@
 
 Screenshots in this gallery use synthetic or unconfigured sample data. They show the interface without publishing a user's saved location, station identifier, provider credential, or private device details.
 
+## Header and local clock
+
+![Main dashboard with a sunrise mark distinct from the settings gear and a centered local clock](dayglance-header-clock-800x480.png)
+
+This 800×480 browser preview uses the invented location Sample Harbor and synthetic forecast data. The clock follows the configured 12-hour, 24-hour, or system format.
+
 ## Day and dark appearance
 
 ![Dark appearance with the day-mode toggle between Rain Radar and Settings](dayglance-day-dark-modes-800x480.png)
