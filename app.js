@@ -51,6 +51,7 @@ const alertWakeInFlight = new Set();
 const surfacedAlertIds = new Set();
 let alertRefreshTimer;
 let alertRequestSequence = 0;
+let appClockTimer;
 let settingsHomeScrollTop = 0;
 let settingsView = 'home';
 
@@ -85,6 +86,14 @@ function weatherIcon(type){
 function formatDay(iso,options={weekday:'short'}){return new Intl.DateTimeFormat(undefined,options).format(new Date(`${iso}T12:00:00`))}
 function localHour(iso){const hour=preferences.clockFormat==='system'?'numeric':preferences.clockFormat==='24'?'2-digit':'numeric';return new Intl.DateTimeFormat(undefined,{hour,hourCycle:preferences.clockFormat==='24'?'h23':preferences.clockFormat==='12'?'h12':undefined}).format(new Date(iso))}
 function uses24HourClock(){if(preferences.clockFormat==='24')return true;if(preferences.clockFormat==='12')return false;return !new Intl.DateTimeFormat(undefined,{hour:'numeric'}).formatToParts(new Date()).some(part=>part.type==='dayPeriod')}
+function updateAppClock(){
+  const clock=$('#app-clock');if(!clock)return;
+  const now=new Date(),options={hour:'numeric',minute:'2-digit'};
+  if(preferences.clockFormat==='24'){options.hour='2-digit';options.hourCycle='h23'}
+  else if(preferences.clockFormat==='12')options.hourCycle='h12';
+  clock.textContent=new Intl.DateTimeFormat(undefined,options).format(now);clock.dateTime=now.toISOString();
+  clearTimeout(appClockTimer);appClockTimer=setTimeout(updateAppClock,(60-now.getSeconds())*1000-now.getMilliseconds()+40);
+}
 function createClockIcon(className){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class',className);svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('aria-hidden','true');const face=document.createElementNS('http://www.w3.org/2000/svg','circle');face.setAttribute('cx','8');face.setAttribute('cy','8');face.setAttribute('r','6.1');const hands=document.createElementNS('http://www.w3.org/2000/svg','path');hands.setAttribute('d','M8 4.5V8l2.5 1.6');svg.append(face,hands);return svg}
 function setTimeCondition(id,iso){const node=document.getElementById(id);if(!node)return;node.replaceChildren();if(iso&&uses24HourClock())node.append(createClockIcon('condition-clock'));node.append(document.createTextNode(iso?localHour(iso):'—'))}
 function compass(degrees){return ['N','NE','E','SE','S','SW','W','NW'][Math.round((Number(degrees)||0)/45)%8]}
@@ -110,6 +119,7 @@ function setLoading(on,message='Loading forecast…'){
 }
 function setStatus(value){text('updated',value)}
 function applyPreferences(){
+  updateAppClock();
   const darkMode=preferences.colorTheme==='dark';
   document.documentElement.dataset.theme=darkMode?'dark':'day';
   const themeButton=$('#theme-toggle');
@@ -1029,9 +1039,9 @@ window.addEventListener('pointerup',scheduleAutoScroll,{passive:true});
 appRoot.addEventListener('wheel',()=>{pauseAutoScroll();setTimeout(scheduleAutoScroll,500)},{passive:true});
 appRoot.addEventListener('keydown',()=>{pauseAutoScroll();setTimeout(scheduleAutoScroll,500)});
 addPage.addEventListener('pointerdown',refreshAfterResume,{passive:true});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshAfterResume();scheduleAutoScroll()}else pauseAutoScroll()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){updateAppClock();refreshAfterResume();scheduleAutoScroll()}else pauseAutoScroll()});
 document.addEventListener('dayglance-provider-status',updateConnectionSummary);
-window.addEventListener('pageshow',refreshAfterResume);
+window.addEventListener('pageshow',()=>{updateAppClock();refreshAfterResume()});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(!alertsScreen.hidden){alertsScreen.hidden=true;scheduleAutoScroll()}else if(!radarScreen.hidden)window.DayglanceRadar.close();else if(!details.hidden)closeDetails();else if(!setup.hidden)closeEditor();else if(!settingsScreen.hidden){if(settingsView==='connections')showSettingsView('home');else closeSettings()}}});
 const regionNames=new Intl.DisplayNames(['en'],{type:'region'});
 const countryCodes='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
